@@ -1,0 +1,70 @@
+name: Private Kaggle round trip
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kaggle-roundtrip.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'uservirtual39-dev/MinaMarketData' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: python3 -m pip install -q kaggle==2.2.5
+      - name: Verify private execution and response without publishing output
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, tempfile, time, contextlib, secrets
+          from pathlib import Path
+          stage = "authentication"
+          try:
+              with open(os.devnull,"w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                  from kaggle import api
+                  stage = "dataset lookup"
+                  ds, = [x.ref for x in api.dataset_list(mine=True) if x.ref.endswith("/binancedata")]
+                  slug = "market-check-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+                  ref = ds.split("/")[0] + "/" + slug
+                  nonce = secrets.token_hex(16)
+                  source = """from pathlib import Path
+          import json, csv
+          files = sorted(Path('/kaggle/input').glob('**/binancedata/data_storage/*_clean.csv'))
+          with files[0].open(encoding='utf-8-sig') as f:
+              header = next(csv.reader(f))
+          if not header:
+              raise ValueError()
+          Path('/kaggle/working/receipt.json').write_text(json.dumps(dict(count=len(files), nonce=NONCE)))
+          """.replace("NONCE",repr(nonce))
+                  compile(source,"check.py","exec")
+                  stage = "submit"
+                  with tempfile.TemporaryDirectory() as tmp:
+                      Path(tmp,"check.py").write_text(source)
+                      Path(tmp,"kernel-metadata.json").write_text(json.dumps(dict(id=ref,title=slug,code_file="check.py",language="python",kernel_type="script",is_private=True,enable_internet=False,enable_gpu=False,dataset_sources=[ds],competition_sources=[],kernel_sources=[])))
+                      response = api.kernels_push(tmp)
+                      if response.error or response.invalidDatasetSources or not response.versionNumber:
+                          raise ValueError()
+                  stage = "privacy"
+                  with tempfile.TemporaryDirectory() as tmp:
+                      api.kernels_pull(ref,tmp,metadata=True)
+                      meta=json.loads(Path(tmp,"kernel-metadata.json").read_text())
+                      if meta["id"] != ref or meta["is_private"] is not True:
+                          raise ValueError()
+                  stage = "execution"
+                  for _ in range(42):
+                      state=api.kernels_status(ref).status
+                      status=str(getattr(state,"name",state)).split(".")[-1].upper()
+                      if status=="COMPLETE": break
+                      if status in ("ERROR","FAILED","CANCELLED"): raise RuntimeError()
+                      time.sleep(10)
+                  else: raise TimeoutError()
+                  stage = "download"
+                  with tempfile.TemporaryDirectory() as tmp:
+                      api.kernels_output(ref,tmp,file_pattern=r"^receipt\.json$")
+                      result=json.loads(Path(tmp,"receipt.json").read_text())
+                      if result["nonce"] != nonce or result["count"] < 1: raise ValueError()
+          except (Exception,SystemExit) as exc:
+              raise SystemExit(stage + " failed (" + type(exc).__name__ + ")") from None
+          print("Private execution and receipt verified")
+          PY
