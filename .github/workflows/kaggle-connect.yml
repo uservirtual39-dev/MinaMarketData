@@ -1,0 +1,34 @@
+name: Kaggle private connectivity
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kaggle-connect.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    if: github.repository == 'uservirtual39-dev/MinaMarketData' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: python3 -m pip install -q kaggle==2.2.5
+      - name: Check repository credential
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then echo "Kaggle credential unavailable"; exit 1; fi
+      - name: Validate authenticated API access without printing data
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, contextlib
+          with open(os.devnull,'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+              try:
+                  from kaggle import api
+                  api.authenticate()
+                  api.kernels_list(mine=True, page_size=1)
+              except (Exception,SystemExit):
+                  raise SystemExit(1) from None
+          print("Authenticated request passed")
+          PY
