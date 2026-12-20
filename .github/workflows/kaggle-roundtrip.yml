@@ -1,9 +1,6 @@
 name: Private Kaggle round trip
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/kaggle-roundtrip.yml']
 permissions: {}
 jobs:
   verify:
