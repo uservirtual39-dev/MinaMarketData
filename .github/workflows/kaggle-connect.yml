@@ -1,8 +1,5 @@
 name: Kaggle private connectivity
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/kaggle-connect.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
