@@ -1,8 +1,6 @@
 name: Public USD-M windows
 on:
-  push:
-    paths: ['.github/workflows/window-data.yml']
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
