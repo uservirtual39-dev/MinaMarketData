@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --only-binary=:all: -q pandas==2.2.3 numpy==2.2.6 requests pyarrow
+      - run: python -m pip install --only-binary=':all:' -q pandas==2.2.3 numpy==2.2.6 requests pyarrow
       - run: python archive_windows.py ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         with:
