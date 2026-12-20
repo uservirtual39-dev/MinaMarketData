@@ -1,0 +1,36 @@
+name: Validate public market data
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        required: true
+        default: BTCUSDT
+        type: string
+      day:
+        required: true
+        default: '2026-01-01'
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install pandas pyarrow requests
+      - name: Verify Binance archives and inspect coverage
+        env:
+          SYMBOL: ${{ inputs.symbol }}
+          DAY: ${{ inputs.day }}
+        run: python market.py "$SYMBOL" "$DAY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-market-sample
+          path: |
+            output/*/*/*.parquet
+            output/*/*/coverage.json
+          retention-days: 1
